@@ -47,28 +47,28 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
+    <header className="sticky top-0 z-40 border-b border-navy-800/40 bg-navy-900 text-white shadow-sm">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         {/* Brand */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shadow-sm">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 text-white shadow-sm ring-1 ring-white/15">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div className="leading-tight">
             <div className="flex items-center gap-1.5">
-              <span className="text-base font-bold tracking-tight text-slate-900">FileSure</span>
-              <span className="hidden rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-600 sm:inline-block">
-                Story
+              <span className="font-display text-base font-bold tracking-tight text-white">FileSure</span>
+              <span className="hidden rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-200 ring-1 ring-white/15 sm:inline-block">
+                Intel
               </span>
             </div>
-            <p className="hidden text-[11px] font-medium text-slate-500 sm:block">Company Financial Intelligence</p>
+            <p className="hidden text-[11px] font-medium text-slate-300 sm:block">Company Financial Story</p>
           </div>
         </div>
 
         {/* Desktop Search */}
         <div ref={wrapRef} className="relative hidden flex-1 max-w-md md:block">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
             <input
               type="text"
               value={query}
@@ -76,13 +76,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               onChange={(e) => handleInput(e.target.value)}
               placeholder="Search company name, CIN, or LLPIN..."
               aria-label="Search company name, CIN, or LLPIN"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/15"
+              className="h-10 w-full rounded-xl border border-white/15 bg-navy-800/90 pl-10 pr-8 text-sm text-white placeholder:text-slate-400 transition focus:border-accent-500 focus:bg-navy-800 focus:outline-none focus:ring-2 focus:ring-accent-500/30"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => handleInput('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-600"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-300 hover:bg-white/10 hover:text-white"
                 aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" />
@@ -91,13 +91,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {dropdownOpen && (
-            <div className="absolute left-0 right-0 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-elevated">
-              <div className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="absolute left-0 right-0 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white text-navy-900 shadow-elevated">
+              <div className="border-b border-slate-100 bg-navy-50 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-navy-700">
                 Available Companies ({companies.length})
               </div>
               {companies.length === 0 ? (
                 <div className="px-4 py-5 text-center text-sm text-slate-500">
-                  No company matched &ldquo;{query}&rdquo;. Try uploading an MCA JSON file to analyze it.
+                  No company matched &ldquo;{query}&rdquo;. Upload an MCA JSON file to analyze it.
                 </div>
               ) : (
                 <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
@@ -109,14 +109,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectCompany(c.id);
                           setDropdownOpen(false);
                         }}
-                        className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-slate-50 ${
-                          c.id === activeCompanyId ? 'bg-brand-50/50' : ''
+                        className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-navy-50/70 ${
+                          c.id === activeCompanyId ? 'bg-brand-50/70' : ''
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <Building2 className="h-4 w-4 shrink-0 text-slate-400" />
-                            <span className="truncate text-sm font-semibold text-slate-900">{c.name}</span>
+                            <Building2 className="h-4 w-4 shrink-0 text-brand-500" />
+                            <span className="truncate text-sm font-semibold text-navy-900">{c.name}</span>
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-2 pl-6 text-xs text-slate-500">
                             <span>{c.cin.value ?? 'CIN unavailable'}</span>
@@ -125,10 +125,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </div>
                         </div>
                         <div className="shrink-0 text-right">
-                          <div className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                          <div className="font-mono text-xs font-bold text-navy-900 tabular-nums">
                             {formatMoneyFromLakhs(c.latest_revenue_lakhs, unit)}
                           </div>
-                          <div className="text-[10px] text-slate-500">FY {c.latest_fy ?? '—'}</div>
+                          <div className="text-[10px] font-medium text-slate-500">FY {c.latest_fy ?? '—'}</div>
                         </div>
                       </button>
                     </li>
@@ -145,7 +145,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setMobileSearchOpen((v) => !v)}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-navy-800 text-slate-200 transition hover:bg-navy-700 hover:text-white md:hidden"
             aria-label="Toggle search"
           >
             <Search className="h-4 w-4" />
@@ -153,7 +153,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Unit switcher */}
           <div
-            className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-semibold"
+            className="inline-flex rounded-xl border border-white/15 bg-navy-800/90 p-0.5 text-xs font-semibold"
             role="group"
             aria-label="Display currency unit"
           >
@@ -161,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => onUnitChange('lakhs')}
               className={`rounded-lg px-2.5 py-1.5 transition ${
-                unit === 'lakhs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                unit === 'lakhs' ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-300 hover:text-white'
               }`}
             >
               ₹ L
@@ -170,7 +170,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => onUnitChange('crores')}
               className={`rounded-lg px-2.5 py-1.5 transition ${
-                unit === 'crores' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                unit === 'crores' ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-300 hover:text-white'
               }`}
             >
               ₹ Cr
@@ -181,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenUpload}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-600 sm:px-3.5 sm:text-sm"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm ring-1 ring-white/15 transition hover:bg-blue-600 sm:px-3.5 sm:text-sm"
           >
             <FileUp className="h-4 w-4" />
             <span className="hidden sm:inline">Upload JSON</span>
@@ -196,8 +196,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             }
             className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium xl:inline-flex ${
               apiStatus.connected
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-slate-50 text-slate-600'
+                ? 'border-accent-500/40 bg-accent-500/15 text-accent-200'
+                : 'border-white/15 bg-white/10 text-slate-200'
             }`}
           >
             {apiStatus.connected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
@@ -208,21 +208,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Expandable Mobile Search */}
       {mobileSearchOpen && (
-        <div className="border-t border-slate-100 bg-white px-4 py-3 md:hidden">
+        <div className="border-t border-navy-800 bg-navy-800/95 px-4 py-3 md:hidden">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-300" />
             <input
               type="text"
               value={query}
               onChange={(e) => handleInput(e.target.value)}
               placeholder="Search company name or CIN..."
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-8 text-sm focus:border-brand-500 focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-xl border border-white/15 bg-navy-900 pl-9 pr-8 text-sm text-white placeholder:text-slate-400 focus:border-accent-500 focus:outline-none"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => handleInput('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -230,7 +230,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
           <div className="mt-2 space-y-1">
             {companies.length === 0 ? (
-              <p className="py-2 text-center text-xs text-slate-500">No matches found.</p>
+              <p className="py-2 text-center text-xs text-slate-300">No matches found.</p>
             ) : (
               companies.map((c) => (
                 <button
@@ -240,10 +240,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectCompany(c.id);
                     setMobileSearchOpen(false);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-slate-50"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-white transition hover:bg-navy-700"
                 >
-                  <span className="truncate text-sm font-medium text-slate-800">{c.name}</span>
-                  <span className="font-mono text-xs text-slate-500">{formatMoneyFromLakhs(c.latest_revenue_lakhs, unit)}</span>
+                  <span className="truncate text-sm font-medium">{c.name}</span>
+                  <span className="font-mono text-xs text-accent-200">{formatMoneyFromLakhs(c.latest_revenue_lakhs, unit)}</span>
                 </button>
               ))
             )}

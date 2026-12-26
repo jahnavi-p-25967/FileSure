@@ -12,24 +12,24 @@ export const DirectorsSection: React.FC<{ data: CompanyAnalysis }> = ({ data }) 
 
   return (
     <section className="space-y-5">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-card sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-              <Users className="h-4.5 w-4.5" />
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+              <Users className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Directors &amp; Management</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="font-display text-lg font-bold text-navy-900">Directors &amp; Management</h2>
+              <p className="text-xs text-slate-600">
                 Extracted strictly from Incorporation and Director Join/Exit filings — never inventing DINs, titles, or unverified current status.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 text-xs font-semibold">
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-700">
+            <span className="inline-flex items-center gap-1 rounded-full border border-accent-200 bg-accent-50 px-2.5 py-1 text-accent-700">
               <UserCheck className="h-3.5 w-3.5" /> {summary.current_directors_count} Current
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-slate-700">
+            <span className="inline-flex items-center gap-1 rounded-full border border-navy-100 bg-navy-50 px-2.5 py-1 text-navy-700">
               <UserMinus className="h-3.5 w-3.5" /> {summary.former_directors_count} Former
             </span>
           </div>
@@ -54,11 +54,11 @@ export const DirectorsSection: React.FC<{ data: CompanyAnalysis }> = ({ data }) 
               {current.map((d) => {
                 const barPct = d.tenure_days ? Math.max(8, Math.round((d.tenure_days / maxTenure) * 100)) : 0;
                 return (
-                  <div key={d.name} className="rounded-xl border border-emerald-200/80 bg-emerald-50/30 p-4">
+                  <div key={d.name} className="rounded-xl border border-accent-200 bg-accent-50/30 p-4 transition hover:shadow-card">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-xs font-bold text-white">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-navy-900 to-brand-500 text-xs font-bold text-white shadow-sm">
                             {d.name
                               .split(' ')
                               .map((p) => p[0])
@@ -101,8 +101,8 @@ export const DirectorsSection: React.FC<{ data: CompanyAnalysis }> = ({ data }) 
                           <span>Observed Tenure (calculated)</span>
                           <span className="font-mono font-semibold text-slate-900">~{d.tenure_years_approx} yrs</span>
                         </div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-emerald-100">
-                          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${barPct}%` }} />
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-accent-100">
+                          <div className="h-full rounded-full bg-accent-500" style={{ width: `${barPct}%` }} />
                         </div>
                       </div>
                     )}

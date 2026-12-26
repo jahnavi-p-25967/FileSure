@@ -8,8 +8,16 @@
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
   body {
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #f4f7fb;
+    color: #0b1b34;
+    background-image: radial-gradient(circle at 12% 0%, rgba(29, 78, 216, 0.045), transparent 36%),
+      radial-gradient(circle at 88% 0%, rgba(13, 148, 136, 0.04), transparent 34%);
+    background-attachment: fixed;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
   }
 }
 
@@ -17,10 +25,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle scrollbars for tables and modals */
+/* Custom subtle scrollbars for tables, tabs, and modals */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -37,7 +45,7 @@
 @keyframes fadeSlideIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -45,5 +53,13 @@
   }
 }
 .animate-fade-in {
-  animation: fadeSlideIn 0.25s ease-out both;
+  animation: fadeSlideIn 0.22s ease-out both;
+}
+
+/* Keep focus rings clear and accessible */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
 }

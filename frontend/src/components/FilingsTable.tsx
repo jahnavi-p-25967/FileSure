@@ -40,16 +40,16 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
   );
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
-      <div className="border-b border-slate-100 p-5 sm:px-6">
+    <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-card">
+      <div className="border-b border-slate-100 bg-navy-50/35 p-5 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
               <FileText className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Complete Filing History Ledger</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="font-display text-lg font-bold text-navy-900">Complete Filing History Ledger</h2>
+              <p className="text-xs text-slate-600">
                 Showing {filtered.length} of {data.filings.length} raw filing rows (includes duplicates &amp; superseded versions for full auditability).
               </p>
             </div>
@@ -65,7 +65,7 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
                 setPage(1);
               }}
               placeholder="Filter ID, form, FY..."
-              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs focus:border-brand-500 focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/15"
             />
           </div>
         </div>
@@ -81,17 +81,17 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
                   setCategory(cat);
                   setPage(1);
                 }}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                   category === cat
-                    ? 'bg-brand-500 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    ? 'border-navy-900 bg-navy-900 text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-navy-200 hover:bg-navy-50 hover:text-navy-900'
                 }`}
               >
                 {cat}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold sm:ml-auto">
+          <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-0.5 text-[11px] font-semibold sm:ml-auto">
             {(
               [
                 { id: 'all', label: 'All' },
@@ -107,8 +107,8 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
                   setStatusFilter(s.id);
                   setPage(1);
                 }}
-                className={`rounded-md px-2 py-1 transition ${
-                  statusFilter === s.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  statusFilter === s.id ? 'bg-brand-500 text-white shadow-sm' : 'text-slate-600 hover:text-navy-900'
                 }`}
               >
                 {s.label}
@@ -121,7 +121,7 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
       {/* Responsive table */}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <thead className="border-b border-slate-200 bg-navy-50/70 text-[11px] font-bold uppercase tracking-wider text-navy-800">
             <tr>
               <th className="px-5 py-3">ID</th>
               <th className="px-3 py-3">Form / Type</th>
@@ -167,7 +167,9 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
                         isMuted ? 'bg-slate-50/60 text-slate-400' : ''
                       }`}
                     >
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-800">{f.id}</td>
+                      <td className="px-5 py-3">
+                        <span className="rounded bg-navy-50 px-1.5 py-0.5 font-mono text-xs font-bold text-navy-900">{f.id}</span>
+                      </td>
                       <td className="px-3 py-3">
                         <div className={`font-medium ${isMuted ? 'line-through' : 'text-slate-900'}`}>{f.form}</div>
                         <div className="text-[11px] text-slate-400">{f.category}</div>
@@ -216,13 +218,13 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
                       </td>
                     </tr>
                     {expanded && (
-                      <tr className="bg-slate-900 text-slate-100">
-                        <td colSpan={7} className="px-5 py-3">
-                          <div className="flex items-center justify-between text-[10px] uppercase tracking-wide text-slate-400">
+                      <tr className="bg-navy-950 text-slate-100">
+                        <td colSpan={7} className="px-5 py-3.5">
+                          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                             <span>Original Raw Filing JSON ({f.id})</span>
                             <span>Never modified during analysis</span>
                           </div>
-                          <pre className="mt-1.5 overflow-x-auto font-mono text-xs leading-relaxed text-emerald-300">
+                          <pre className="mt-2 overflow-x-auto font-mono text-xs leading-relaxed text-accent-200">
                             {JSON.stringify(f.raw, null, 2)}
                           </pre>
                         </td>
