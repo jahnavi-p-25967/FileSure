@@ -9,6 +9,8 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
   const [category, setCategory] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'flagged' | 'excluded'>('all');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 50;
 
   const categories = useMemo(
     () => ['All', ...Array.from(new Set(data.filings.map((f) => f.category)))],
@@ -29,6 +31,13 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
       return true;
     });
   }, [data.filings, search, category, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleRows = useMemo(
+    () => filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filtered, safePage]
+  );
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
@@ -51,7 +60,10 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               placeholder="Filter ID, form, FY..."
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs focus:border-brand-500 focus:bg-white focus:outline-none"
             />
@@ -65,7 +77,10 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
               <button
                 key={cat}
                 type="button"
-                onClick={() => setCategory(cat)}
+                onClick={() => {
+                  setCategory(cat);
+                  setPage(1);
+                }}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   category === cat
                     ? 'bg-brand-500 text-white'
@@ -76,7 +91,7 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
               </button>
             ))}
           </div>
-          <div className="ml-auto flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+          <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold sm:ml-auto">
             {(
               [
                 { id: 'all', label: 'All' },
@@ -88,7 +103,10 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setStatusFilter(s.id)}
+                onClick={() => {
+                  setStatusFilter(s.id);
+                  setPage(1);
+                }}
                 className={`rounded-md px-2 py-1 transition ${
                   statusFilter === s.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
                 }`}
@@ -115,14 +133,14 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 ? (
+            {visibleRows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-5 py-8 text-center text-xs text-slate-500">
                   No filings match the current filters.
                 </td>
               </tr>
             ) : (
-              filtered.map((f) => {
+              visibleRows.map((f) => {
                 const rowKey = `${f.id}-${f.row_index}`;
                 const expanded = expandedKey === rowKey;
                 const isMuted = f.status !== 'active';
@@ -217,6 +235,35 @@ export const FilingsTable: React.FC<{ data: CompanyAnalysis; unit: DisplayUnit }
           </tbody>
         </table>
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex flex-col items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-xs text-slate-600 sm:flex-row sm:px-6">
+          <span>
+            Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length} filings
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span className="font-mono text-[11px] font-semibold text-slate-700">
+              Page {safePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

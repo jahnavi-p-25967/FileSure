@@ -1,0 +1,10 @@
+render.yaml
+backend/tests
+backend/.env.example
+frontend/node_modules
+frontend/.env.example
+frontend/dist
+README.md
+.git
+.pytest_cache
+__pycache__

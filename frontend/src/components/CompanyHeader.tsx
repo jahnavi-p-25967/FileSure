@@ -115,7 +115,7 @@ export const CompanyHeader: React.FC<{ data: CompanyAnalysis; onJumpToAudit: () 
         </div>
 
         {/* Right Quick Audit Gauge */}
-        <div className="flex shrink-0 flex-row items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 lg:w-64 lg:flex-col lg:items-stretch lg:gap-3">
+        <div className="flex shrink-0 flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:flex-row sm:items-center sm:justify-between lg:w-64 lg:flex-col lg:items-stretch">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Filing Data Quality</p>
@@ -130,7 +130,7 @@ export const CompanyHeader: React.FC<{ data: CompanyAnalysis; onJumpToAudit: () 
               <FileSpreadsheet className="h-5 w-5" />
             </div>
           </div>
-          <div className="hidden h-2 w-full overflow-hidden rounded-full bg-slate-200 lg:block">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 sm:w-36 lg:w-full">
             <div
               className={`h-full rounded-full transition-all duration-500 ${
                 summary.data_quality_score >= 75

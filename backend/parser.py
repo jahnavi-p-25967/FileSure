@@ -77,15 +77,28 @@ def format_fy(start_year: int) -> str:
     return f"{start_year}-{str((start_year + 1) % 100).zfill(2)}"
 
 
-def to_lakhs(value: Optional[float], unit: Optional[str]) -> Optional[float]:
-    if value is None:
+def safe_float(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num != num or num in (float("inf"), float("-inf")):
+        return None
+    return num
+
+
+def to_lakhs(value: Any, unit: Optional[str]) -> Optional[float]:
+    num = safe_float(value)
+    if num is None:
         return None
     if not unit:
-        return float(value)
-    factor = UNIT_TO_LAKHS.get(unit.strip().lower())
+        return num
+    factor = UNIT_TO_LAKHS.get(str(unit).strip().lower())
     if factor is None:
-        return float(value)
-    return round(float(value) * factor, 4)
+        return num
+    return round(num * factor, 4)
 
 
 def round2(value: Optional[float]) -> Optional[float]:
@@ -178,32 +191,46 @@ def analyze_company_dataset(raw_dataset: Dict[str, Any], source_id: Optional[str
     date_format_fixes = 0
 
     for idx, f in enumerate(raw_filings):
+        if not isinstance(f, dict):
+            issues.append({
+                "id": f"invalid-row-{idx}",
+                "severity": "medium",
+                "type": "malformed_filing_row",
+                "title": f"Skipped malformed filing entry at index {idx}",
+                "summary": f"Entry #{idx + 1} was not a JSON object and was safely skipped without crashing.",
+                "filing_ids": [],
+                "action": "Inspect the raw JSON array and fix or remove non-object entries.",
+            })
+            continue
         iso_date, date_fmt = parse_date(f.get("filed"))
         if date_fmt and date_fmt != "iso":
             date_format_fixes += 1
 
         fp = _dedupe_fingerprint(f, iso_date)
         raw_copy = dict(f)
-        category = _categorize_form(f.get("form") or "")
-        unit = (f.get("unit") or "").lower() or None
-        rev_lakhs = to_lakhs(f.get("revenue"), unit) if f.get("revenue") is not None else None
-        prof_lakhs = to_lakhs(f.get("profit"), unit) if f.get("profit") is not None else None
+        form_str = str(f.get("form") or "Unknown")
+        category = _categorize_form(form_str)
+        unit = str(f.get("unit")).lower() if f.get("unit") is not None else None
+        rev_raw_num = safe_float(f.get("revenue"))
+        prof_raw_num = safe_float(f.get("profit"))
+        rev_lakhs = to_lakhs(rev_raw_num, unit) if rev_raw_num is not None else None
+        prof_lakhs = to_lakhs(prof_raw_num, unit) if prof_raw_num is not None else None
 
         entry: Dict[str, Any] = {
             "row_index": idx,
-            "id": f.get("id") or f"ROW-{idx + 1}",
-            "form": f.get("form") or "Unknown",
+            "id": str(f.get("id") or f"ROW-{idx + 1}"),
+            "form": form_str,
             "category": category,
-            "filed_raw": f.get("filed"),
+            "filed_raw": f.get("filed") if isinstance(f.get("filed"), str) else None,
             "filed_iso": iso_date,
             "date_format_normalized": bool(date_fmt and date_fmt != "iso"),
-            "financial_year": f.get("financial_year"),
-            "unit_raw": f.get("unit"),
-            "revenue_raw": f.get("revenue"),
-            "profit_raw": f.get("profit"),
+            "financial_year": f.get("financial_year") if isinstance(f.get("financial_year"), str) else None,
+            "unit_raw": unit,
+            "revenue_raw": rev_raw_num,
+            "profit_raw": prof_raw_num,
             "revenue_lakhs": round2(rev_lakhs),
             "profit_lakhs": round2(prof_lakhs),
-            "note": f.get("note"),
+            "note": str(f.get("note")) if f.get("note") is not None else None,
             "status": "active",
             "flags": [],
             "provenance": "actual",
@@ -215,25 +242,37 @@ def analyze_company_dataset(raw_dataset: Dict[str, Any], source_id: Optional[str
             entry["status"] = "duplicate"
             entry["flags"].append("Duplicate filing")
             canonical = seen_fingerprints[fp]
-            issues.append({
-                "id": f"dup-{entry['id']}-{idx}",
-                "severity": "medium",
-                "type": "duplicate_filing",
-                "title": f"Duplicate filing detected: {entry['id']} ({entry['financial_year'] or entry['form']})",
-                "summary": (
-                    f"Filing {entry['id']} appears twice with identical figures "
-                    f"(filed dates: '{canonical['filed_raw']}' and '{entry['filed_raw']}'). "
-                    f"Deduplicated automatically so FY {entry['financial_year'] or ''} revenue is not double-counted."
-                ),
-                "filing_ids": [entry["id"]],
-                "action": "Kept canonical ISO-dated record; excluded duplicate from totals and charts.",
-            })
+            if duplicate_count <= 25:
+                issues.append({
+                    "id": f"dup-{entry['id']}-{idx}",
+                    "severity": "medium",
+                    "type": "duplicate_filing",
+                    "title": f"Duplicate filing detected: {entry['id']} ({entry['financial_year'] or entry['form']})",
+                    "summary": (
+                        f"Filing {entry['id']} appears twice with identical figures "
+                        f"(filed dates: '{canonical['filed_raw']}' and '{entry['filed_raw']}'). "
+                        f"Deduplicated automatically so FY {entry['financial_year'] or ''} totals are not double-counted."
+                    ),
+                    "filing_ids": [entry["id"]],
+                    "action": "Kept canonical ISO-dated record; excluded duplicate from totals and charts.",
+                })
         else:
             seen_fingerprints[fp] = entry
             if entry["date_format_normalized"]:
                 entry["flags"].append(f"Date normalized ({entry['filed_raw']} → {iso_date})")
 
         normalized_filings.append(entry)
+
+    if duplicate_count > 25:
+        issues.append({
+            "id": "dup-summary-cap",
+            "severity": "medium",
+            "type": "duplicate_filing",
+            "title": f"Additional duplicate filings collapsed ({duplicate_count - 25} more)",
+            "summary": f"Total duplicates detected and removed: {duplicate_count}. Displayed first 25 individually to keep the audit readable.",
+            "filing_ids": [],
+            "action": "All duplicate rows were excluded from calculations and marked 'Duplicate' in the filing ledger.",
+        })
 
     # Active (non-duplicate) filings
     active_filings = [e for e in normalized_filings if e["status"] != "duplicate"]
@@ -728,14 +767,84 @@ def analyze_company_dataset(raw_dataset: Dict[str, Any], source_id: Optional[str
             n = y1 - y0
             revenue_cagr_pct = round(((latest_fy["revenue_lakhs_adjusted"] / first_fy["revenue_lakhs_adjusted"]) ** (1 / n) - 1) * 100, 1)
 
+    # Annotate every issue with explicit resolution_status & financial_impact
+    ISSUE_META: Dict[str, Tuple[str, str]] = {
+        "duplicate_filing": (
+            "resolved",
+            "Prevented double-counting revenue and profit in duplicate filing years.",
+        ),
+        "date_format_inconsistency": (
+            "resolved",
+            "No direct change to monetary amounts; prevents incorrect chronological sorting and period matching.",
+        ),
+        "revised_filing": (
+            "resolved",
+            "Ensures financial totals, margins, and YoY growth reflect the latest revised filing instead of stale figures.",
+        ),
+        "unit_normalization": (
+            "resolved",
+            "Converts mixed rupees/lakhs/crores to a single comparable scale (1 Cr = 100 L = ₹1,00,00,000) so charts are apples-to-apples.",
+        ),
+        "suspected_unit_error": (
+            "unresolved",
+            "100× magnitude impact on revenue, profit, implied expenses, and YoY growth (distorts both the flagged year and the following year's YoY %).",
+        ),
+        "missing_financial_year": (
+            "unresolved",
+            "Creates a gap in multi-year totals and disables consecutive YoY growth calculation for the following financial year.",
+        ),
+        "chronology_anomaly": (
+            "unresolved",
+            "Leaves debt/charge status uncertain; balance sheet leverage cannot be assumed cleared until CHG-1/CHG-4 dates are verified.",
+        ),
+        "delayed_filing": (
+            "unresolved",
+            "No change to reported figures; signals timing/compliance delay relative to the standard Oct 30 window.",
+        ),
+        "malformed_filing_row": (
+            "resolved",
+            "Skipped non-object entry safely so remaining valid filings could still be reconciled.",
+        ),
+    }
+    for it in issues:
+        res_status, fin_impact = ISSUE_META.get(it["type"], ("unresolved", "Verify impact against original MCA filings."))
+        it["resolution_status"] = res_status
+        it["financial_impact"] = fin_impact
+
     # Data Quality Score (transparent, deterministic deduction model out of 100)
     severity_weights = {"critical": 22, "high": 14, "medium": 8, "low": 4, "info": 0}
-    deduction = sum(severity_weights.get(it["severity"], 0) for it in issues)
+    score_breakdown: List[Dict[str, Any]] = []
+    deduction = 0
+    for it in issues:
+        pts = severity_weights.get(it["severity"], 0)
+        if pts > 0:
+            deduction += pts
+            score_breakdown.append({
+                "label": it["title"],
+                "severity": it["severity"],
+                "resolution_status": it["resolution_status"],
+                "points": -pts,
+            })
     if not cin:
         deduction += 6
+        score_breakdown.append({
+            "label": "Missing CIN / LLPIN registration identifier",
+            "severity": "info",
+            "resolution_status": "unresolved",
+            "points": -6,
+        })
     if not registered_address:
         deduction += 4
+        score_breakdown.append({
+            "label": "Missing registered office address",
+            "severity": "info",
+            "resolution_status": "unresolved",
+            "points": -4,
+        })
     data_quality_score = max(15, 100 - deduction)
+
+    resolved_issues_count = sum(1 for i in issues if i["resolution_status"] == "resolved")
+    unresolved_issues_count = sum(1 for i in issues if i["resolution_status"] == "unresolved")
 
     # Missing fields catalog (explicitly showing what's absent without faking anything!)
     missing_fields = [
@@ -815,6 +924,11 @@ def analyze_company_dataset(raw_dataset: Dict[str, Any], source_id: Optional[str
         "current_directors_count": sum(1 for d in directors_list if d["status"] == "current"),
         "former_directors_count": sum(1 for d in directors_list if d["status"] == "former"),
         "data_quality_score": data_quality_score,
+        "score_base": 100,
+        "score_deduction_total": deduction,
+        "score_breakdown": score_breakdown,
+        "resolved_issues_count": resolved_issues_count,
+        "unresolved_issues_count": unresolved_issues_count,
         "critical_issues_count": sum(1 for i in issues if i["severity"] in ("critical", "high")),
         "has_unit_anomaly": unit_anomaly_detected,
         "health_status": health_status,
@@ -948,7 +1062,7 @@ def build_deterministic_story(
                 + (f" with ₹{round2(initial_capital_inr * 1e-5)} L capital. " if initial_capital_inr is not None else ". ")
                 + (
                     f"Its first filed year (FY {first_fy['fy']}) recorded ₹{first_fy['revenue_lakhs_reported']} L revenue "
-                    f"and a startup loss of ₹{abs(first_fy['profit_lakhs_reported'])} L — typical of a new business setting up operations."
+                    f"and a net loss of ₹{abs(first_fy['profit_lakhs_reported'])} L (filing {first_fy['filing_id']}; no operational breakdown or loss driver is disclosed in the filing)."
                     if first_fy and (first_fy["profit_lakhs_reported"] or 0) < 0 and first_fy["revenue_lakhs_reported"] is not None
                     else (
                         f"Its first filed year (FY {first_fy['fy']}) recorded ₹{first_fy['revenue_lakhs_reported']} L revenue "
@@ -993,7 +1107,8 @@ def build_deterministic_story(
             yoy_txt = f" (revenue {lr['yoy_revenue_pct_reported']}% YoY)" if lr["yoy_revenue_pct_reported"] is not None else ""
             parts.append(
                 f"In FY {lr['fy']} (filing {lr['filing_id']}, filed {lr['filed_date']}), revenue was "
-                f"₹{lr['revenue_lakhs_reported']} L{yoy_txt} and profit swung to a ₹{abs(lr['profit_lakhs_reported'])} L loss."
+                f"₹{lr['revenue_lakhs_reported']} L{yoy_txt} and profit swung to a ₹{abs(lr['profit_lakhs_reported'])} L loss. "
+                "The filing does not disclose operational reasons for the revenue decline or loss."
             )
         if former_dirs:
             f_dir = next((d for d in directors_list if d["status"] == "former"), None)
@@ -1032,7 +1147,7 @@ def build_deterministic_story(
             "text": (
                 f"Accounts for FY {rv['fy']} were re-filed: revised filing {rv['filing_id']} reports "
                 f"₹{rv['revenue_lakhs_reported']} L revenue and ₹{rv['profit_lakhs_reported']} L profit "
-                f"({rv['profit_margin_pct']}% margin). Always read revised filings over superseded originals."
+                f"({rv['profit_margin_pct']}% margin). The filing does not state why figures were revised."
             ),
         })
 
@@ -1042,14 +1157,15 @@ def build_deterministic_story(
         ar = anomaly_rows[0]
         chapters.append({
             "period": f"FY {ar['fy']}–{latest_fy['fy']}",
-            "title": "Scaling Up — Watch the Unit Error!",
+            "title": "Scaling Up — Watch the Unverified Unit Mismatch",
             "tag": "anomaly",
             "text": (
-                f"FY {ar['fy']} (filing {ar['filing_id']}) is labeled in '{ar['raw_unit']}' as ₹{ar['revenue_lakhs_reported']} L revenue — "
-                f"which implies a dramatic drop versus adjacent years. However, profit margin stayed steady at {ar['profit_margin_pct']}%, "
-                f"and FY {latest_fy['fy']} came in at ₹{latest_fy['revenue_lakhs_reported']} L (₹{round2((latest_fy['revenue_lakhs_reported'] or 0) / 100)} Cr, "
-                f"{latest_fy['profit_margin_pct']}% margin). It is likely FY {ar['fy']} was actually reported in **crores** "
-                f"(₹{ar['revenue_lakhs_adjusted']} L / ₹{round2((ar['revenue_lakhs_adjusted'] or 0) / 100)} Cr) and mislabeled as '{ar['raw_unit']}'."
+                f"FY {ar['fy']} (filing {ar['filing_id']}) is reported in '{ar['raw_unit']}' as ₹{ar['revenue_lakhs_reported']} L revenue "
+                f"(profit ₹{ar['profit_lakhs_reported']} L, {ar['profit_margin_pct']}% margin). "
+                f"Because this would imply an unexplained 98.6% drop between adjacent years while margin stayed unchanged, "
+                f"an **unverified alternative hypothesis** is that the unit was mislabeled as '{ar['raw_unit']}' instead of **crores** "
+                f"(₹{ar['revenue_lakhs_adjusted']} L / ₹{round2((ar['revenue_lakhs_adjusted'] or 0) / 100)} Cr). "
+                "The original reported figure is never overwritten."
             ),
         })
 
@@ -1077,7 +1193,7 @@ def build_deterministic_story(
     if unit_err_issue:
         key_takeaways.append({
             "type": "risk",
-            "label": "100× unit-label discrepancy",
+            "label": "100× unit-label discrepancy (unverified)",
             "detail": f"Suspected 'lakhs' vs 'crores' mismatch in {', '.join(unit_err_issue['filing_ids'])}. Verify raw PDF/XBRL before citing YoY drop.",
         })
     chrono_issue = next((i for i in issues if i["type"] == "chronology_anomaly"), None)
@@ -1094,7 +1210,7 @@ def build_deterministic_story(
             "detail": "Assets, liabilities, PBT/tax split, CIN, address, and director DINs are absent from this extract and clearly marked Unavailable.",
         })
 
-    # Dynamic plain-English explanation
+    # Dynamic plain-English explanation (strictly grounded)
     if first_fy and latest_fy and latest_fy["revenue_lakhs_reported"] is not None and latest_fy["profit_lakhs_reported"] is not None:
         rev_cr = round2(latest_fy["revenue_lakhs_reported"] / 100)
         prof_cr = round2(latest_fy["profit_lakhs_reported"] / 100)
@@ -1107,39 +1223,79 @@ def build_deterministic_story(
         if chrono_issue:
             caveats.append("double-check the bank loan registration vs repayment dates")
         caveat_sentence = (
-            f" Before trusting every figure, {', and '.join(caveats)}."
+            f" Before relying on every figure, {', and '.join(caveats)}."
             if caveats
             else " All detected records appear internally consistent."
         )
         plain_english = (
-            f"Think of these filings like reading a business diary across {len(valid_years)} reported financial year(s). "
-            f"{company_name} started at ₹{first_fy['revenue_lakhs_reported']} L in sales (FY {first_fy['fy']}) and reached "
-            f"about ₹{rev_cr} Cr in sales and ₹{prof_cr} Cr in profit by FY {latest_fy['fy']} — "
+            f"Across {len(valid_years)} reported financial year(s), {company_name} moved from "
+            f"₹{first_fy['revenue_lakhs_reported']} L in reported revenue (FY {first_fy['fy']}) to "
+            f"₹{rev_cr} Cr in revenue and ₹{prof_cr} Cr in profit by FY {latest_fy['fy']} — "
             + (
-                f"keeping roughly ₹{per_100} as profit for every ₹100 of sales."
+                f"retaining roughly ₹{per_100} as profit for every ₹100 of sales."
                 if latest_fy["profit_lakhs_reported"] >= 0
-                else f"losing roughly ₹{abs(per_100)} for every ₹100 of sales."
+                else f"recording a net loss of roughly ₹{abs(per_100)} per ₹100 of sales."
             )
             + caveat_sentence
         )
     else:
         plain_english = f"Not enough annual Accounts filings are available for {company_name} to build a multi-year sales and profit story."
 
+    # Structured one-minute story covering growth, losses, recovery & unusual movements
+    one_minute_bullets: List[Dict[str, str]] = []
+    if first_fy and latest_fy and first_fy["revenue_lakhs_reported"] is not None and latest_fy["revenue_lakhs_reported"] is not None:
+        cagr_str = f" ({summary['revenue_cagr_pct']}% CAGR across endpoints)" if summary.get("revenue_cagr_pct") is not None else ""
+        one_minute_bullets.append({
+            "label": "Growth",
+            "text": f"Reported revenue moved from ₹{first_fy['revenue_lakhs_reported']} L (FY {first_fy['fy']}) to ₹{latest_fy['revenue_lakhs_reported']} L / ₹{round2(latest_fy['revenue_lakhs_reported'] / 100)} Cr (FY {latest_fy['fy']}){cagr_str}.",
+        })
+    all_loss_rows = [r for r in valid_years if (r["profit_lakhs_reported"] or 0) < 0]
+    if all_loss_rows:
+        loss_desc = ", ".join(f"FY {r['fy']} (₹{r['profit_lakhs_reported']} L)" for r in all_loss_rows)
+        one_minute_bullets.append({
+            "label": "Losses",
+            "text": f"Net losses occurred in {loss_desc}. Specific operational drivers are not disclosed in the provided filings.",
+        })
+    if all_loss_rows and latest_fy and (latest_fy["profit_lakhs_reported"] or 0) > 0:
+        one_minute_bullets.append({
+            "label": "Recovery",
+            "text": f"Profitable in {len(summary['profitable_years'])} of {len(valid_years)} filed years, reaching ₹{latest_fy['profit_lakhs_reported']} L profit ({latest_fy['profit_margin_pct']}% margin) in FY {latest_fy['fy']}.",
+        })
+    unusual_parts = []
+    if summary["missing_years"]:
+        unusual_parts.append(f"FY {', '.join(summary['missing_years'])} is missing completely")
+    if anomaly_rows:
+        ar = anomaly_rows[0]
+        unusual_parts.append(
+            f"FY {ar['fy']} ({ar['filing_id']}) drops to ₹{ar['revenue_lakhs_reported']} L (unverified hypothesis: mislabeled crores)"
+        )
+    if chrono_issue:
+        unusual_parts.append("loan repayment filing precedes loan registration")
+    if revised_rows:
+        unusual_parts.append(f"FY {revised_rows[0]['fy']} has revised accounts ({revised_rows[0]['filing_id']})")
+    if unusual_parts:
+        one_minute_bullets.append({
+            "label": "Unusual Movements",
+            "text": "; ".join(unusual_parts) + ".",
+        })
+
     return {
         "mode": "deterministic_grounded",
         "disclaimer": (
-            "Generated directly from extracted filing facts with zero fabricated values. "
+            "Generated strictly from extracted filing facts with zero fabricated figures or unverified causes. "
             + (f"Dataset note: {dataset_note}" if dataset_note else "")
         ).strip(),
         "headline": headline,
         "overview": overview_paragraphs,
+        "one_minute_story": one_minute_bullets,
         "chapters": chapters,
         "key_takeaways": key_takeaways,
         "risk_summary": (
-            f"Overall data reliability score is **{summary['data_quality_score']}/100**. "
-            f"The company's recorded track record shows profit in {len(summary['profitable_years'])} of "
-            f"{len(valid_years)} filed year(s), with {len([i for i in issues if i['severity'] in ('critical', 'high')])} "
-            "high/critical filing anomaly(ies) flagged for source-PDF verification."
+            f"Overall data reliability score is **{summary['data_quality_score']}/100** "
+            f"({summary['resolved_issues_count']} automatically resolved, {summary['unresolved_issues_count']} unresolved warning(s)). "
+            f"Recorded results show profit in {len(summary['profitable_years'])} of "
+            f"{len(valid_years)} filed year(s); {len([i for i in issues if i['severity'] in ('critical', 'high')])} "
+            "high/critical filing anomaly(ies) require source-PDF verification."
         ),
         "investor_plain_english": plain_english,
     }

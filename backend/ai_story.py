@@ -47,14 +47,15 @@ async def generate_ai_story(company_analysis: Dict[str, Any], question: Optional
             "Answer the user's question strictly using ONLY the JSON facts below. "
             "Cite exact Filing IDs (e.g., S1171, S1239) where relevant. "
             "Clearly label Actual vs Calculated vs Inferred vs Unavailable. "
-            "Never invent CIN, addresses, assets, liabilities, director DINs, or missing FY 2020-21 figures.\n\n"
+            "Never invent CIN, addresses, assets, liabilities, director DINs, missing FY figures, "
+            "or operational reasons/causes for revenue changes, losses, or revised filings not explicitly stated in the JSON.\n\n"
             f"Question: {question}\n\n"
             f"FACTS:\n{json.dumps(fact_bundle, indent=2)}"
         )
     else:
         prompt = (
             "Write a clear, concise, non-jargon JSON summary explaining this company's financial story "
-            "based strictly on the MCA facts below. Cite Filing IDs. Never invent missing fields. "
+            "based strictly on the MCA facts below. Cite Filing IDs. Never invent missing fields or causes for losses/changes. "
             "Return JSON with keys: headline (string), overview (array of 2-3 strings), "
             "investor_plain_english (string), risk_summary (string).\n\n"
             f"FACTS:\n{json.dumps(fact_bundle, indent=2)}"

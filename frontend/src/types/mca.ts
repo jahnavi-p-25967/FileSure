@@ -48,6 +48,11 @@ export interface CompanySummary {
   current_directors_count: number;
   former_directors_count: number;
   data_quality_score: number;
+  score_base?: number;
+  score_deduction_total?: number;
+  score_breakdown?: ScoreBreakdownItem[];
+  resolved_issues_count?: number;
+  unresolved_issues_count?: number;
   critical_issues_count: number;
   has_unit_anomaly: boolean;
   health_status: string;
@@ -148,6 +153,13 @@ export interface NormalizedFiling {
   raw: Record<string, unknown>;
 }
 
+export interface ScoreBreakdownItem {
+  label: string;
+  severity: Severity;
+  resolution_status?: 'resolved' | 'unresolved' | 'informational';
+  points: number;
+}
+
 export interface DataQualityIssue {
   id: string;
   severity: Severity;
@@ -156,6 +168,8 @@ export interface DataQualityIssue {
   summary: string;
   filing_ids: string[];
   action: string;
+  resolution_status?: 'resolved' | 'unresolved' | 'informational';
+  financial_impact?: string;
 }
 
 export interface MissingFieldItem {
@@ -177,11 +191,17 @@ export interface StoryTakeaway {
   detail: string;
 }
 
+export interface OneMinuteBullet {
+  label: string;
+  text: string;
+}
+
 export interface CompanyStory {
   mode: string;
   disclaimer: string;
   headline: string;
   overview: string[];
+  one_minute_story?: OneMinuteBullet[];
   chapters: StoryChapter[];
   key_takeaways: StoryTakeaway[];
   risk_summary: string;

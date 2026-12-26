@@ -25,25 +25,34 @@ export const UploadModal: React.FC<Props> = ({ open, onClose, onAnalyze }) => {
 
   const parseAndSubmit = async (text: string) => {
     setError(null);
+    if (!text.trim()) {
+      setError('Please paste JSON text or choose a .json file before analyzing.');
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
-    } catch {
-      setError('Invalid JSON syntax. Please check commas, quotes, and brackets.');
+    } catch (syntaxErr) {
+      const detail = syntaxErr instanceof Error ? syntaxErr.message : 'Check commas, quotes, and brackets.';
+      setError(`Malformed JSON syntax: ${detail}`);
       return;
     }
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !Array.isArray((parsed as RawMcaDataset).filings) ||
-      (parsed as RawMcaDataset).filings.length === 0
-    ) {
-      setError("JSON must be an object containing a non-empty 'filings' array.");
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      setError('JSON must be an object with a "company" name and a "filings" array.');
+      return;
+    }
+    const ds = parsed as RawMcaDataset;
+    if (!Array.isArray(ds.filings) || ds.filings.length === 0) {
+      setError('The "filings" array is missing or empty. Provide at least one filing record.');
+      return;
+    }
+    if (ds.filings.length > 5000) {
+      setError(`Dataset has ${ds.filings.length.toLocaleString('en-IN')} rows. Maximum supported per upload is 5,000 rows.`);
       return;
     }
     setLoading(true);
     try {
-      await onAnalyze(parsed as RawMcaDataset);
+      await onAnalyze(ds);
       setJsonText('');
       onClose();
     } catch (e) {

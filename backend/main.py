@@ -123,6 +123,11 @@ def analyze_custom_company(payload: AnalyzeRequest) -> Dict[str, Any]:
             status_code=400,
             detail="The 'filings' array is empty. Provide at least one filing record to analyze.",
         )
+    if len(raw["filings"]) > 5000:
+        raise HTTPException(
+            status_code=413,
+            detail="Maximum supported filing history size is 5,000 rows per upload. Please split larger extracts.",
+        )
     cid = slugify(raw.get("company") or "custom-company")
     analyzed = analyze_company_dataset(raw, source_id=cid)
     if payload.save:

@@ -100,3 +100,54 @@ def test_missing_profile_fields_marked_unavailable():
     assert result["profile"]["registered_address"]["provenance"] == "unavailable"
     assert result["profile"]["industry"]["provenance"] == "inferred"
     assert result["profile"]["industry"]["value"] == "Packaging & Containers"
+
+
+def test_score_breakdown_and_resolution_status():
+    result = analyze_company_dataset(_load_tarangini())
+    s = result["summary"]
+    assert s["score_base"] == 100
+    assert s["score_deduction_total"] == sum(abs(x["points"]) for x in s["score_breakdown"])
+    assert s["data_quality_score"] == max(15, 100 - s["score_deduction_total"])
+    assert s["resolved_issues_count"] > 0
+    assert s["unresolved_issues_count"] > 0
+    for issue in result["data_quality_issues"]:
+        assert issue["resolution_status"] in ("resolved", "unresolved", "informational")
+        assert isinstance(issue["financial_impact"], str) and len(issue["financial_impact"]) > 10
+
+
+def test_one_minute_story_has_all_key_sections():
+    result = analyze_company_dataset(_load_tarangini())
+    labels = {b["label"] for b in result["story"]["one_minute_story"]}
+    assert {"Growth", "Losses", "Recovery", "Unusual Movements"} <= labels
+
+
+def test_malformed_and_missing_financial_values_do_not_crash():
+    raw = {
+        "company": "Edge Case Ltd",
+        "filings": [
+            "not-an-object",
+            {"id": "E1", "form": "Accounts", "filed": "2023-10-10", "financial_year": "2022-23", "unit": "lakhs", "revenue": "N/A", "profit": None},
+            {"id": "E2", "form": "Accounts", "filed": "bad-date", "financial_year": "2023-24", "unit": "lakhs", "revenue": 100, "profit": 10},
+        ],
+    }
+    res = analyze_company_dataset(raw)
+    assert res["profile"]["name"] == "Edge Case Ltd"
+    assert any(i["type"] == "malformed_filing_row" for i in res["data_quality_issues"])
+    by_fy = {r["fy"]: r for r in res["financial_years"]}
+    assert by_fy["2022-23"]["revenue_lakhs_reported"] is None
+    assert by_fy["2023-24"]["revenue_lakhs_reported"] == 100.0
+
+
+def test_large_filing_history_and_many_duplicates():
+    filings = [
+        {"id": f"F{i}", "form": "Accounts", "filed": f"{2000 + (i % 20)}-10-01", "financial_year": f"{1999 + (i % 20)}-{str((i % 20)).zfill(2)}", "unit": "lakhs", "revenue": 100 + i, "profit": 10}
+        for i in range(600)
+    ]
+    # Add 40 exact duplicates of first filing
+    filings.extend([dict(filings[0]) for _ in range(40)])
+    res = analyze_company_dataset({"company": "Big History Co", "filings": filings})
+    assert res["summary"]["raw_filings_count"] == 640
+    assert res["summary"]["duplicates_removed"] == 40
+    dup_issues = [i for i in res["data_quality_issues"] if i["type"] == "duplicate_filing"]
+    # Capped cleanly so audit stays readable (25 individual + 1 collapsed summary)
+    assert len(dup_issues) == 26

@@ -121,6 +121,35 @@ export const StorySection: React.FC<{ data: CompanyAnalysis }> = ({ data }) => {
               <p className="mt-1 text-base font-bold leading-snug text-slate-900 sm:text-lg">{story.headline}</p>
             </div>
 
+            {story.one_minute_story && story.one_minute_story.length > 0 && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                    The 1-Minute Financial Story
+                  </p>
+                  <span className="text-[10px] font-medium text-slate-500">Growth • Losses • Recovery • Anomalies</span>
+                </div>
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {story.one_minute_story.map((b) => {
+                    const accent =
+                      b.label === 'Growth'
+                        ? 'border-l-emerald-500'
+                        : b.label === 'Losses'
+                        ? 'border-l-rose-500'
+                        : b.label === 'Recovery'
+                        ? 'border-l-sky-500'
+                        : 'border-l-amber-500';
+                    return (
+                      <div key={b.label} className={`rounded-lg border border-slate-200 border-l-4 bg-white p-3 ${accent}`}>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{b.label}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-700">{b.text}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2.5 text-sm leading-relaxed text-slate-700">
               {story.overview.map((p, idx) => (
                 <p key={idx}>
@@ -137,8 +166,8 @@ export const StorySection: React.FC<{ data: CompanyAnalysis }> = ({ data }) => {
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-              <strong className="text-slate-800">Risk &amp; Verification Note: </strong>
-              <RichText text={story.risk_summary} />
+              <strong className="text-slate-800">AI Transparency &amp; Verification Note: </strong>
+              <RichText text={story.risk_summary} /> Operational causes behind losses, revenue changes, or revisions are never invented if absent from filings.
             </div>
           </div>
         )}

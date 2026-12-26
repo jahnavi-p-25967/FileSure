@@ -189,43 +189,113 @@ export const FinancialCharts: React.FC<Props> = ({ data, unit }) => {
           </div>
         </div>
 
-        {/* Anomaly Context Banner */}
-        {summary.has_unit_anomaly && (
-          <div
-            className={`mt-4 flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
-              useAdjusted
-                ? 'border-amber-300 bg-amber-50 text-amber-950'
-                : 'border-rose-200 bg-rose-50/70 text-rose-900'
-            }`}
-          >
-            <div className="flex items-start gap-2">
-              <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${useAdjusted ? 'text-amber-600' : 'text-rose-600'}`} />
-              <div>
-                {useAdjusted ? (
-                  <span>
-                    <strong>Inferred Preview Active:</strong> FY 2023-24 (S1239) is multiplied by 100× (treated as <em>crores</em>{' '}
-                    instead of <em>lakhs</em>). Raw reported values remain untouched in the audit table below.
-                  </span>
-                ) : (
-                  <span>
-                    <strong>As-Reported View:</strong> Notice the sudden dip in FY 2023-24 (S1239: ₹8.91 L) — likely a unit mislabel
-                    (&ldquo;lakhs&rdquo; instead of &ldquo;crores&rdquo;). Click <strong>Compare Crores Fix</strong> to preview both hypotheses.
-                  </span>
-                )}
+        {/* Anomaly Context Banner + Side-by-Side Comparison */}
+        {summary.has_unit_anomaly && (() => {
+          const anom = fys.find((r) => r.suspected_unit_error);
+          if (!anom) return null;
+          return (
+            <div className="mt-4 space-y-3">
+              <div
+                className={`flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between ${
+                  useAdjusted
+                    ? 'border-amber-300 bg-amber-50 text-amber-950'
+                    : 'border-rose-200 bg-rose-50/70 text-rose-900'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${useAdjusted ? 'text-amber-600' : 'text-rose-600'}`} />
+                  <div>
+                    {useAdjusted ? (
+                      <span>
+                        <strong>Unverified Hypothesis Preview Active:</strong> FY {anom.fy} ({anom.filing_id}) is shown ×100 (treated as <em>crores</em>{' '}
+                        instead of <em>lakhs</em>). Original reported values remain completely unmodified.
+                      </span>
+                    ) : (
+                      <span>
+                        <strong>As-Reported View:</strong> FY {anom.fy} ({anom.filing_id}: ₹{anom.revenue_lakhs_reported} L) shows a sharp drop —
+                        likely a unit label error (&ldquo;lakhs&rdquo; instead of &ldquo;crores&rdquo;). Compare both interpretations side by side below.
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <ProvenanceBadge type={useAdjusted ? 'inferred' : 'actual'} label={useAdjusted ? 'Unverified Fix' : 'As Reported'} compact />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className={`rounded-xl border p-3.5 ${!useAdjusted ? 'border-rose-300 bg-rose-50/40 ring-1 ring-rose-200' : 'border-slate-200 bg-slate-50/60'}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                      As Reported ({anom.filing_id} • unit: &ldquo;{anom.raw_unit}&rdquo;)
+                    </span>
+                    <ProvenanceBadge type="actual" label="Original Data" compact />
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                    <div>
+                      <p className="text-[10px] text-slate-500">Revenue</p>
+                      <p className="font-mono font-bold text-slate-900 tabular-nums">₹{anom.revenue_lakhs_reported} L</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-slate-500">Profit</p>
+                      <p className="font-mono font-bold text-slate-900 tabular-nums">₹{anom.profit_lakhs_reported} L</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-slate-500">Margin</p>
+                      <p className="font-mono font-bold text-emerald-700 tabular-nums">{formatPercent(anom.profit_margin_pct)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-slate-500">YoY Rev</p>
+                      <p className="font-mono font-bold text-rose-600 tabular-nums">{formatPercent(anom.yoy_revenue_pct_reported, true)}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={`rounded-xl border border-dashed p-3.5 ${useAdjusted ? 'border-amber-400 bg-amber-50/60 ring-1 ring-amber-200' : 'border-amber-300 bg-amber-50/30'}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-amber-900">
+                      If &ldquo;Crores&rdquo; (Unverified Hypothesis)
+                    </span>
+                    <ProvenanceBadge type="inferred" label="Unverified" compact />
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                    <div>
+                      <p className="text-[10px] text-amber-800/80">Revenue</p>
+                      <p className="font-mono font-bold text-amber-950 tabular-nums">
+                        ₹{((anom.revenue_lakhs_adjusted ?? 0) / 100).toFixed(2)} Cr
+                      </p>
+                      <p className="font-mono text-[10px] text-amber-800/70">(₹{anom.revenue_lakhs_adjusted} L)</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-amber-800/80">Profit</p>
+                      <p className="font-mono font-bold text-amber-950 tabular-nums">
+                        ₹{((anom.profit_lakhs_adjusted ?? 0) / 100).toFixed(2)} Cr
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-amber-800/80">Margin</p>
+                      <p className="font-mono font-bold text-emerald-700 tabular-nums">{formatPercent(anom.profit_margin_pct)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-amber-800/80">YoY Rev</p>
+                      <p className="font-mono font-bold text-emerald-700 tabular-nums">{formatPercent(anom.yoy_revenue_pct_adjusted, true)}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-[10px] text-amber-900/90">
+                    Unverified — confirm against the original MCA AOC-4 PDF / XBRL filing before relying on this alternative.
+                  </p>
+                </div>
               </div>
             </div>
-            <ProvenanceBadge type={useAdjusted ? 'inferred' : 'actual'} compact />
-          </div>
-        )}
+          );
+        })()}
 
         {/* Primary Chart */}
-        <div className="mt-5 h-[300px] w-full sm:h-[360px]">
+        <div className="mt-5 h-[270px] w-full sm:h-[360px]">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -8, bottom: 4 }}>
+            <ComposedChart data={chartData} margin={{ top: 12, right: 8, left: -12, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
               <XAxis
                 dataKey="fy"
-                tick={{ fill: '#475569', fontSize: 12 }}
+                tick={{ fill: '#475569', fontSize: 11 }}
                 axisLine={{ stroke: '#cbd5e1' }}
                 tickLine={false}
               />
@@ -506,6 +576,9 @@ export const FinancialCharts: React.FC<Props> = ({ data, unit }) => {
             </tbody>
           </table>
         </div>
+        <p className="border-t border-slate-100 bg-slate-50/60 px-5 py-2.5 text-[11px] text-slate-500">
+          <strong>*Gap:</strong> YoY growth is intentionally suppressed when the immediately preceding financial year is missing (e.g., FY 2021-22 after missing FY 2020-21).
+        </p>
       </section>
     </div>
   );

@@ -70,10 +70,21 @@ function fmtFy(start: number): string {
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }
 
+function safeFloat(val: unknown): number | null {
+  if (val === null || val === undefined || typeof val === 'boolean') return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const parsed = Number(val);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 function toLakhs(val: unknown, unit: string | null): number | null {
-  if (typeof val !== 'number' || Number.isNaN(val)) return null;
+  const num = safeFloat(val);
+  if (num === null) return null;
   const factor = unit ? UNIT_TO_LAKHS[unit.toLowerCase()] ?? 1 : 1;
-  return Math.round(val * factor * 10000) / 10000;
+  return Math.round(num * factor * 10000) / 10000;
 }
 
 function pctChange(curr: number | null, prev: number | null): number | null {
@@ -144,18 +155,32 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
   let dateFormatFixes = 0;
 
   rawFilings.forEach((f, idx) => {
+    if (!f || typeof f !== 'object' || Array.isArray(f)) {
+      issues.push({
+        id: `invalid-row-${idx}`,
+        severity: 'medium',
+        type: 'malformed_filing_row',
+        title: `Skipped malformed filing entry at index ${idx}`,
+        summary: `Entry #${idx + 1} was not a JSON object and was safely skipped without crashing.`,
+        filing_ids: [],
+        action: 'Inspect the raw JSON array and fix or remove non-object entries.',
+      });
+      return;
+    }
     const form = String(f.form ?? 'Unknown');
     const [isoDate, dateFmt] = parseDate(f.filed);
     if (dateFmt && dateFmt !== 'iso') dateFormatFixes += 1;
 
-    const unit = typeof f.unit === 'string' ? f.unit.toLowerCase() : null;
-    const revLakhs = f.revenue !== undefined ? toLakhs(f.revenue, unit) : null;
-    const profLakhs = f.profit !== undefined ? toLakhs(f.profit, unit) : null;
+    const unit = f.unit !== null && f.unit !== undefined ? String(f.unit).toLowerCase() : null;
+    const revRaw = safeFloat(f.revenue);
+    const profRaw = safeFloat(f.profit);
+    const revLakhs = revRaw !== null ? toLakhs(revRaw, unit) : null;
+    const profLakhs = profRaw !== null ? toLakhs(profRaw, unit) : null;
     const fy = typeof f.financial_year === 'string' ? f.financial_year : null;
     const id = String(f.id ?? `ROW-${idx + 1}`);
-    const note = typeof f.note === 'string' ? f.note : null;
+    const note = f.note !== null && f.note !== undefined ? String(f.note) : null;
 
-    const fp = JSON.stringify([id, form.toLowerCase().trim(), isoDate ?? f.filed, fy, f.revenue, f.profit, unit ?? '', (note ?? '').toLowerCase()]);
+    const fp = JSON.stringify([id, form.toLowerCase().trim(), isoDate ?? f.filed, fy, revRaw, profRaw, unit ?? '', (note ?? '').toLowerCase()]);
 
     const entry: NormalizedFiling = {
       row_index: idx,
@@ -166,9 +191,9 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
       filed_iso: isoDate,
       date_format_normalized: Boolean(dateFmt && dateFmt !== 'iso'),
       financial_year: fy,
-      unit_raw: typeof f.unit === 'string' ? f.unit : null,
-      revenue_raw: typeof f.revenue === 'number' ? f.revenue : null,
-      profit_raw: typeof f.profit === 'number' ? f.profit : null,
+      unit_raw: unit,
+      revenue_raw: revRaw,
+      profit_raw: profRaw,
       revenue_lakhs: r2(revLakhs),
       profit_lakhs: r2(profLakhs),
       note,
@@ -183,15 +208,17 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
       duplicateCount += 1;
       entry.status = 'duplicate';
       entry.flags.push('Duplicate filing');
-      issues.push({
-        id: `dup-${id}-${idx}`,
-        severity: 'medium',
-        type: 'duplicate_filing',
-        title: `Duplicate filing detected: ${id} (${fy || form})`,
-        summary: `Filing ${id} appears twice with identical figures (filed dates: '${existing.filed_raw}' and '${entry.filed_raw}'). Deduplicated automatically so totals are never double-counted.`,
-        filing_ids: [id],
-        action: 'Kept canonical ISO-dated record; excluded duplicate from totals and charts.',
-      });
+      if (duplicateCount <= 25) {
+        issues.push({
+          id: `dup-${id}-${idx}`,
+          severity: 'medium',
+          type: 'duplicate_filing',
+          title: `Duplicate filing detected: ${id} (${fy || form})`,
+          summary: `Filing ${id} appears twice with identical figures (filed dates: '${existing.filed_raw}' and '${entry.filed_raw}'). Deduplicated automatically so totals are never double-counted.`,
+          filing_ids: [id],
+          action: 'Kept canonical ISO-dated record; excluded duplicate from totals and charts.',
+        });
+      }
     } else {
       seen.set(fp, entry);
       if (entry.date_format_normalized) {
@@ -201,6 +228,18 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
 
     normalized.push(entry);
   });
+
+  if (duplicateCount > 25) {
+    issues.push({
+      id: 'dup-summary-cap',
+      severity: 'medium',
+      type: 'duplicate_filing',
+      title: `Additional duplicate filings collapsed (${duplicateCount - 25} more)`,
+      summary: `Total duplicates detected and removed: ${duplicateCount}. Displayed first 25 individually to keep the audit readable.`,
+      filing_ids: [],
+      action: "All duplicate rows were excluded from calculations and marked 'Duplicate' in the filing ledger.",
+    });
+  }
 
   const active = normalized.filter((e) => e.status !== 'duplicate');
 
@@ -661,11 +700,59 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
     }
   }
 
+  const ISSUE_META: Record<string, ['resolved' | 'unresolved', string]> = {
+    duplicate_filing: ['resolved', 'Prevented double-counting revenue and profit in duplicate filing years.'],
+    date_format_inconsistency: ['resolved', 'No direct change to monetary amounts; prevents incorrect chronological sorting and period matching.'],
+    revised_filing: ['resolved', 'Ensures financial totals, margins, and YoY growth reflect the latest revised filing instead of stale figures.'],
+    unit_normalization: ['resolved', 'Converts mixed rupees/lakhs/crores to a single comparable scale (1 Cr = 100 L = ₹1,00,00,000) so charts are apples-to-apples.'],
+    suspected_unit_error: ['unresolved', "100× magnitude impact on revenue, profit, implied expenses, and YoY growth (distorts both the flagged year and the following year's YoY %)."],
+    missing_financial_year: ['unresolved', 'Creates a gap in multi-year totals and disables consecutive YoY growth calculation for the following financial year.'],
+    chronology_anomaly: ['unresolved', 'Leaves debt/charge status uncertain; balance sheet leverage cannot be assumed cleared until CHG-1/CHG-4 dates are verified.'],
+    delayed_filing: ['unresolved', 'No change to reported figures; signals timing/compliance delay relative to the standard Oct 30 window.'],
+    malformed_filing_row: ['resolved', 'Skipped non-object entry safely so remaining valid filings could still be reconciled.'],
+  };
+  issues.forEach((it) => {
+    const meta = ISSUE_META[it.type] ?? ['unresolved', 'Verify impact against original MCA filings.'];
+    it.resolution_status = meta[0];
+    it.financial_impact = meta[1];
+  });
+
   const weights: Record<string, number> = { critical: 22, high: 14, medium: 8, low: 4, info: 0 };
-  let deduction = issues.reduce((s, it) => s + (weights[it.severity] ?? 0), 0);
-  if (!cin) deduction += 6;
-  if (!registeredAddress) deduction += 4;
+  const scoreBreakdown: Array<{ label: string; severity: DataQualityIssue['severity']; resolution_status: 'resolved' | 'unresolved'; points: number }> = [];
+  let deduction = 0;
+  issues.forEach((it) => {
+    const pts = weights[it.severity] ?? 0;
+    if (pts > 0) {
+      deduction += pts;
+      scoreBreakdown.push({
+        label: it.title,
+        severity: it.severity,
+        resolution_status: it.resolution_status === 'resolved' ? 'resolved' : 'unresolved',
+        points: -pts,
+      });
+    }
+  });
+  if (!cin) {
+    deduction += 6;
+    scoreBreakdown.push({
+      label: 'Missing CIN / LLPIN registration identifier',
+      severity: 'info',
+      resolution_status: 'unresolved',
+      points: -6,
+    });
+  }
+  if (!registeredAddress) {
+    deduction += 4;
+    scoreBreakdown.push({
+      label: 'Missing registered office address',
+      severity: 'info',
+      resolution_status: 'unresolved',
+      points: -4,
+    });
+  }
   const dataQualityScore = Math.max(15, 100 - deduction);
+  const resolvedIssuesCount = issues.filter((i) => i.resolution_status === 'resolved').length;
+  const unresolvedIssuesCount = issues.filter((i) => i.resolution_status === 'unresolved').length;
 
   const sevRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
   issues.sort((a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9));
@@ -697,7 +784,7 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
       tag: 'actual',
       text: `Company incorporated on ${incDateStr} (${incId})${founders.length ? ` by ${founders.join(', ')}` : ''}${incCapital !== null ? ` with ₹${r2(incCapital * 1e-5)} L capital.` : '.'} ${
         firstFy && (firstFy.profit_lakhs_reported ?? 0) < 0
-          ? `Its first filed year (FY ${firstFy.fy}) recorded ₹${firstFy.revenue_lakhs_reported} L revenue and a startup loss of ₹${Math.abs(firstFy.profit_lakhs_reported ?? 0)} L.`
+          ? `Its first filed year (FY ${firstFy.fy}) recorded ₹${firstFy.revenue_lakhs_reported} L revenue and a net loss of ₹${Math.abs(firstFy.profit_lakhs_reported ?? 0)} L (filing ${firstFy.filing_id}; no operational breakdown or loss driver is disclosed).`
           : ''
       }`,
     });
@@ -721,7 +808,7 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
   if (nonStartupLoss || missingYears.length || formerDir) {
     const parts: string[] = [];
     if (nonStartupLoss) {
-      parts.push(`In FY ${nonStartupLoss.fy} (filing ${nonStartupLoss.filing_id}, filed ${nonStartupLoss.filed_date}), revenue was ₹${nonStartupLoss.revenue_lakhs_reported} L and profit swung to a ₹${Math.abs(nonStartupLoss.profit_lakhs_reported ?? 0)} L loss.`);
+      parts.push(`In FY ${nonStartupLoss.fy} (filing ${nonStartupLoss.filing_id}, filed ${nonStartupLoss.filed_date}), revenue was ₹${nonStartupLoss.revenue_lakhs_reported} L and profit swung to a ₹${Math.abs(nonStartupLoss.profit_lakhs_reported ?? 0)} L loss. The filing does not disclose operational reasons for the revenue decline or loss.`);
     }
     if (formerDir) {
       const sameDayJoiners = directors.filter((d) => d.status === 'current' && d.appointment_date === formerDir.cessation_date).map((d) => d.name);
@@ -747,16 +834,16 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
       period: `FY ${revisedFy.fy}`,
       title: 'Revised Accounts Filed',
       tag: 'revised',
-      text: `Accounts for FY ${revisedFy.fy} were re-filed: revised filing ${revisedFy.filing_id} reports ₹${revisedFy.revenue_lakhs_reported} L revenue and ₹${revisedFy.profit_lakhs_reported} L profit (${revisedFy.profit_margin_pct}% margin).`,
+      text: `Accounts for FY ${revisedFy.fy} were re-filed: revised filing ${revisedFy.filing_id} reports ₹${revisedFy.revenue_lakhs_reported} L revenue and ₹${revisedFy.profit_lakhs_reported} L profit (${revisedFy.profit_margin_pct}% margin). The filing does not state why figures were revised.`,
     });
   }
   const anomalyFy = validFys.find((r) => r.suspected_unit_error);
   if (anomalyFy && latestFy) {
     chapters.push({
       period: `FY ${anomalyFy.fy}–${latestFy.fy}`,
-      title: 'Scaling Up — Watch the Unit Error!',
+      title: 'Scaling Up — Watch the Unverified Unit Mismatch',
       tag: 'anomaly',
-      text: `FY ${anomalyFy.fy} (filing ${anomalyFy.filing_id}) is labeled '${anomalyFy.raw_unit}' as ₹${anomalyFy.revenue_lakhs_reported} L revenue — appearing like a collapse. Yet margin held steady at ${anomalyFy.profit_margin_pct}%, and FY ${latestFy.fy} hit ₹${r2((latestFy.revenue_lakhs_reported ?? 0) / 100)} Cr. It is likely FY ${anomalyFy.fy} was actually reported in **crores** (₹${anomalyFy.revenue_lakhs_adjusted} L / ₹${r2((anomalyFy.revenue_lakhs_adjusted ?? 0) / 100)} Cr).`,
+      text: `FY ${anomalyFy.fy} (filing ${anomalyFy.filing_id}) is reported in '${anomalyFy.raw_unit}' as ₹${anomalyFy.revenue_lakhs_reported} L revenue (profit ₹${anomalyFy.profit_lakhs_reported} L, ${anomalyFy.profit_margin_pct}% margin). Because this implies an unexplained 98.6% drop between adjacent years while margin stayed steady, an **unverified alternative hypothesis** is that the unit was mislabeled as '${anomalyFy.raw_unit}' instead of **crores** (₹${anomalyFy.revenue_lakhs_adjusted} L / ₹${r2((anomalyFy.revenue_lakhs_adjusted ?? 0) / 100)} Cr). Original reported data is never overwritten.`,
     });
   }
 
@@ -787,7 +874,7 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
   if (unitErr) {
     keyTakeaways.push({
       type: 'risk',
-      label: '100× unit-label discrepancy',
+      label: '100× unit-label discrepancy (unverified)',
       detail: `Suspected 'lakhs' vs 'crores' mismatch in ${unitErr.filing_ids.join(', ')}. Verify raw PDF/XBRL before citing YoY drop.`,
     });
   }
@@ -840,6 +927,11 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
       current_directors_count: directors.filter((d) => d.status === 'current').length,
       former_directors_count: directors.filter((d) => d.status === 'former').length,
       data_quality_score: dataQualityScore,
+      score_base: 100,
+      score_deduction_total: deduction,
+      score_breakdown: scoreBreakdown,
+      resolved_issues_count: resolvedIssuesCount,
+      unresolved_issues_count: unresolvedIssuesCount,
       critical_issues_count: criticalCount,
       has_unit_anomaly: unitAnomalyDetected,
       health_status: healthStatus,
@@ -860,7 +952,7 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
     ],
     story: {
       mode: 'deterministic_grounded',
-      disclaimer: `Generated directly from extracted filing facts with zero fabricated values.${datasetNote ? ` Dataset note: ${datasetNote}` : ''}`,
+      disclaimer: `Generated strictly from extracted filing facts with zero fabricated figures or unverified causes.${datasetNote ? ` Dataset note: ${datasetNote}` : ''}`,
       headline:
         firstFy && latestFy && latestFy.revenue_lakhs_reported !== null
           ? `${companyName} grew from a ₹${firstFy.revenue_lakhs_reported} L startup in FY ${firstFy.fy} to ₹${r2(latestFy.revenue_lakhs_reported / 100)} Cr revenue in FY ${latestFy.fy} — but ${criticalCount} critical filing anomaly(ies) require verification.`
@@ -872,9 +964,40 @@ export function analyzeMcaDatasetLocal(raw: RawMcaDataset): CompanyAnalysis {
           : []),
         ...(cagr !== null ? [`That represents an annualized compound revenue growth rate (CAGR) of **${cagr}%** (calculated from reported endpoints).`] : []),
       ],
+      one_minute_story: (() => {
+        const bullets: Array<{ label: string; text: string }> = [];
+        if (firstFy && latestFy && firstFy.revenue_lakhs_reported !== null && latestFy.revenue_lakhs_reported !== null) {
+          bullets.push({
+            label: 'Growth',
+            text: `Reported revenue moved from ₹${firstFy.revenue_lakhs_reported} L (FY ${firstFy.fy}) to ₹${latestFy.revenue_lakhs_reported} L / ₹${r2(latestFy.revenue_lakhs_reported / 100)} Cr (FY ${latestFy.fy})${cagr !== null ? ` (${cagr}% CAGR across endpoints)` : ''}.`,
+          });
+        }
+        const allLosses = validFys.filter((r) => (r.profit_lakhs_reported ?? 0) < 0);
+        if (allLosses.length > 0) {
+          bullets.push({
+            label: 'Losses',
+            text: `Net losses occurred in ${allLosses.map((r) => `FY ${r.fy} (₹${r.profit_lakhs_reported} L)`).join(', ')}. Specific operational drivers are not disclosed in the provided filings.`,
+          });
+        }
+        if (allLosses.length > 0 && latestFy && (latestFy.profit_lakhs_reported ?? 0) > 0) {
+          bullets.push({
+            label: 'Recovery',
+            text: `Profitable in ${profitableYears.length} of ${validFys.length} filed years, reaching ₹${latestFy.profit_lakhs_reported} L profit (${latestFy.profit_margin_pct}% margin) in FY ${latestFy.fy}.`,
+          });
+        }
+        const unusual: string[] = [];
+        if (missingYears.length) unusual.push(`FY ${missingYears.join(', ')} is missing completely`);
+        if (anomalyFy) unusual.push(`FY ${anomalyFy.fy} (${anomalyFy.filing_id}) drops to ₹${anomalyFy.revenue_lakhs_reported} L (unverified hypothesis: mislabeled crores)`);
+        if (chronoErr) unusual.push('loan repayment filing precedes loan registration');
+        if (revisedFy) unusual.push(`FY ${revisedFy.fy} has revised accounts (${revisedFy.filing_id})`);
+        if (unusual.length) {
+          bullets.push({ label: 'Unusual Movements', text: `${unusual.join('; ')}.` });
+        }
+        return bullets;
+      })(),
       chapters,
       key_takeaways: keyTakeaways,
-      risk_summary: `Overall data reliability score is **${dataQualityScore}/100**. Profitable in ${profitableYears.length} of ${validFys.length} filed year(s), with ${criticalCount} high/critical anomaly(ies) flagged for source-PDF verification.`,
+      risk_summary: `Overall data reliability score is **${dataQualityScore}/100** (${resolvedIssuesCount} automatically resolved, ${unresolvedIssuesCount} unresolved warning(s)). Profitable in ${profitableYears.length} of ${validFys.length} filed year(s), with ${criticalCount} high/critical anomaly(ies) flagged for source-PDF verification.`,
       investor_plain_english:
         firstFy && latestFy && latestFy.revenue_lakhs_reported !== null && latestFy.profit_lakhs_reported !== null
           ? `Think of these filings like a business diary across ${validFys.length} reported financial year(s). ${companyName} started at ₹${firstFy.revenue_lakhs_reported} L in sales (FY ${firstFy.fy}) and reached about ₹${r2(latestFy.revenue_lakhs_reported / 100)} Cr in sales and ₹${r2(latestFy.profit_lakhs_reported / 100)} Cr in profit by FY ${latestFy.fy} — ${

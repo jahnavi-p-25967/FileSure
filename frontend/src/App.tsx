@@ -209,7 +209,11 @@ export default function App() {
 
               {activeTab === 'audit' && (
                 <>
-                  <DataQualityPanel issues={companyData.data_quality_issues} score={companyData.summary.data_quality_score} />
+                  <DataQualityPanel
+                    issues={companyData.data_quality_issues}
+                    score={companyData.summary.data_quality_score}
+                    summary={companyData.summary}
+                  />
                   <BalanceSheetNotice items={companyData.missing_fields} />
                 </>
               )}
